@@ -29,7 +29,8 @@ def management_tools():
         tool("logs_export", "生成 ZIP：事件按 filters 筛选，诊断和已完成附件不筛选；默认不含固件", {"filters": {"type": "object", "properties": filters, "additionalProperties": False}, "include_firmware": {"type": "boolean", "default": False}, "destination":{"type":"string","description":"可选 Windows 本地 .zip 目标路径"}}, readonly=False),
         tool("logs_policy", "读取或更新日志策略；取消保护将允许自动删除过期归档", {
             **{key: {"type": "integer", "minimum": 1, "maximum": 36500} for key in ("history_days", "archive_days", "max_mb")},
-            "protect_history": {"type": "boolean"}, "protect_firmware": {"type": "boolean"}}, readonly=False),
+            "protect_history": {"type": "boolean"}, "protect_firmware": {"type": "boolean"},
+            "log_only": {"type": "boolean"}}, readonly=False),
         tool("logs_maintain", "执行归档维护；按已保存策略清理未保护的归档，可能删除文件", readonly=False),
         tool("status", "Windows/WSL 共享工作台状态、组件状态和设备占用"),
         tool("plugins", "列出已安装插件、版本、启停状态和加载错误"),

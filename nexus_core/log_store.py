@@ -10,7 +10,7 @@ import zipfile
 import shutil
 
 DEFAULT_POLICY = dict(history_days=30, archive_days=90, max_mb=512,
-                      protect_history=True, protect_firmware=True)
+                      protect_history=True, protect_firmware=True, log_only=False)
 
 
 def archive_rows(activity, where, parameters):
@@ -53,7 +53,7 @@ class LogStore:
     def set_policy(self, **values):
         if set(values) - set(DEFAULT_POLICY): raise ValueError("未知日志策略")
         for key, value in values.items():
-            if key.startswith("protect_"):
+            if key.startswith("protect_") or key == "log_only":
                 if not isinstance(value, bool): raise ValueError("保护选项必须为布尔值")
             elif type(value) is not int or not 1 <= value <= 36500:
                 raise ValueError("保留天数及容量必须为 1 至 36500 的整数")
@@ -109,9 +109,19 @@ class LogStore:
         with self.activity.lock:
             count, first, last = self.activity.database.execute(
                 "SELECT COUNT(*), MIN(json_extract(payload,'$.time')), MAX(json_extract(payload,'$.time')) FROM events").fetchone()
-        return dict(directory=str(self.directory), categories=categories, bytes=total, events=count,
-                    first=first, last=last, policy=policy, over_limit=total > policy["max_mb"] * 1024**2,
-                    note="受保护历史、固件、导出包及运行中任务不自动删除；容量上限可能因此无法达到。")
+        quota_bytes = total
+        if policy["log_only"]:
+            # 仅统计事件和诊断日志，固件、波形和导出包不参与日志配额。
+            quota_bytes = categories["events"]["bytes"] + categories["diagnostics"]["bytes"]
+            for name in ("events", "text", "diagnostics"):
+                archive = self.directory / "archives" / name
+                if archive.exists():
+                    quota_bytes += sum(path.stat().st_size for path in archive.rglob("*")
+                                       if path.is_file() and not path.is_symlink())
+        return dict(directory=str(self.directory), categories=categories, bytes=total, quota_bytes=quota_bytes, events=count,
+                    first=first, last=last, policy=policy, over_limit=quota_bytes > policy["max_mb"] * 1024**2,
+                    note=("在线日志和受保护归档不自动删除；容量可能暂时超限。" if policy["log_only"] else
+                          "受保护历史、固件、导出包及运行中任务不自动删除；容量上限可能因此无法达到。"))
 
     def export(self, filters=None, include_firmware=False, destination=""):
         with self.lock:
@@ -195,12 +205,13 @@ class LogStore:
                 for path in archive_dir.rglob("*"):
                     if not path.is_file() or path.is_symlink(): continue
                     category = path.relative_to(archive_dir).parts[0]
+                    if policy["log_only"] and category not in ("events", "text", "diagnostics"): continue
                     if category in ("events", "text", "slogic") and policy["protect_history"]: continue
                     if category == "flash":
                         if path.name == "firmware.bin" and policy["protect_firmware"]: continue
                         if path.name != "firmware.bin" and policy["protect_history"]: continue
                     candidates.append(path)
-            total = self.inventory()["bytes"]
+            total = self.inventory()["quota_bytes"]
             for path in sorted(candidates, key=lambda p: p.stat().st_mtime):
                 size, modified = path.stat().st_size, path.stat().st_mtime
                 if time.time() - modified > policy["archive_days"] * 86400 or total > policy["max_mb"] * 1024**2:

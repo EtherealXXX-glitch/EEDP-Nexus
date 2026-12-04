@@ -156,6 +156,8 @@ dates are local `YYYY-MM-DD`, `next_before` paginates older online events. CLI e
 
 Online events retain about 100,000 records and default to 30 days; older events are compressed before
 removal from the online index. Archives default to 90 days with a 512 MB total storage target.
+The optional log_only policy counts event, text and diagnostic logs separately from firmware, captures and exports;
+when history protection is disabled, eligible archives are deleted oldest first to meet the configured target.
 History archives and firmware snapshots are protected by default. Protected data, live files and
 export packages can prevent reaching the capacity target. Never disable protection or run cleanup
 that deletes archives unless authorized by the user's task. Read inventory and policy first.

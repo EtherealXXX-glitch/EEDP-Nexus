@@ -134,6 +134,8 @@ def open_log_center(root, background_request, state_directory, frame, label, but
     def render_inventory(info):
         if not alive(): return
         lines = [f"日志根目录：{info['directory']}", f"在线事件：{info['events']:,} 条    总占用：{info['bytes']/1024**2:.2f} MB", f"时间范围：{info['first'] or '无'} — {info['last'] or '无'}"]
+        if info["policy"].get("log_only"):
+            lines.append(f"日志配额占用：{info['quota_bytes']/1024**2:.2f} MB（不含固件、波形及导出包）")
         names = dict(events="事件库及文本", flash="烧录任务", slogic="逻辑波形与解码", diagnostics="诊断", archives="归档", exports="导出包", other="其他")
         lines.extend(f"{names[key]}：{value['files']} 个文件，{value['bytes']/1024**2:.2f} MB" for key, value in info["categories"].items())
         if info["over_limit"]: lines.append("容量已超限：" + info["note"])
