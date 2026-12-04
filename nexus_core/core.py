@@ -85,13 +85,14 @@ class Activity:
         handler.setFormatter(logging.Formatter("%(message)s"))
         self.logger.addHandler(handler)
 
-    def emit(self, component, kind, text="", data=None, client=None):
+    def emit(self, component, kind, text="", data=None, client=None, port=None):
         with self.lock:
             self.sequence += 1
             item = dict(id=self.sequence, time=datetime.now().astimezone().isoformat(timespec="milliseconds"),
                         component=component, kind=kind, text=text)
             item["session"] = self.session
             if client: item["client"] = client
+            if port: item["port"] = port
             if data is not None:
                 item["base64"] = base64.b64encode(data).decode("ascii")
             self.items.append(item)

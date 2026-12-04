@@ -198,3 +198,11 @@ The SLogic desktop viewer pans with the wheel or left-drag on empty space; Ctrl+
 The `plot` component accepts newline-terminated numeric samples such as `@plot temperature=23.5,voltage=3.3`. Use `plot.feed` or `plot__feed` to submit text and `samples` to read bounded data; the desktop view can consume existing serial receive events without opening another port.
 
 网络视频发送组件支持 `netvideo.pause` / `netvideo.resume`：暂停在帧边界断开连接并保留本次任务位置，续播 MJPEG 从下一帧开始；H.264 从前一带参数集关键帧开始。`netvideo.stop` 结束任务并清除本次位置。暂停／续播是主动控制设备数据的动作，不应仅为探测而调用。
+
+## 网线语音组件
+
+发现 `netaudio.devices/start/status/stop` 后，先使用 devices 查看麦克风和扬声器。start 会打开设备并通过 UDP 发送真实音频，需用户授权；开发板应先启动兼容的 8 kHz PCM 音频服务。status 中 connected 表示最近收到有效音频包，不证明音质。stop 释放音频设备；不记录语音内容。
+
+## 多串口
+
+新版 serial 支持多个端口同时连接。先查询 status 的 connections；多设备操作时给 serial.send、serial.disconnect、serial.status 显式传 port，RX/TX 事件的 port 标记来源。省略 port 使用默认连接，默认端口断开后不自动切换，须显式指定剩余端口。旧版组件可能只有一个连接，不要假设升级已生效。

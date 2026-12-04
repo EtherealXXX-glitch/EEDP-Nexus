@@ -1,12 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_dynamic_libs
 from PyInstaller.utils.win32.versioninfo import VSVersionInfo, FixedFileInfo, StringFileInfo, StringTable, StringStruct, VarFileInfo, VarStruct
 
 root = Path(SPECPATH).parent
 icon = str(root / "assets/nexus-hub.ico")
-analysis = Analysis([str(root / "run-workbench.py")], pathex=[str(root)], binaries=[],
+analysis = Analysis([str(root / "run-workbench.py")], pathex=[str(root)], binaries=collect_dynamic_libs("_sounddevice_data"),
     datas=[(str(root / "assets"), "assets")],
-    hiddenimports=["serial", "serial.serialwin32", "serial.win32", "serial.tools.list_ports", "serial.tools.list_ports_windows", "serial.urlhandler.protocol_loop", "configparser"],
+    hiddenimports=["serial", "serial.serialwin32", "serial.win32", "serial.tools.list_ports", "serial.tools.list_ports_windows", "serial.urlhandler.protocol_loop", "configparser", "sounddevice", "_sounddevice_data", "_cffi_backend", "audioop"],
     hookspath=[], runtime_hooks=[], excludes=["PIL", "unittest", "pytest"], noarchive=False)
 pyz = PYZ(analysis.pure)
 

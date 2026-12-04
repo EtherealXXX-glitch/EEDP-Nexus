@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import json
 import gc
+import ntpath
 from collections import deque
 import os
 import queue
@@ -52,6 +53,29 @@ def _io_worker(request, tasks, results, stopped):
         finally: tasks.task_done()
 
 
+def _wsl_distributions():
+    import winreg
+    names = []
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Lxss") as root:
+        for index in range(winreg.QueryInfoKey(root)[0]):
+            with winreg.OpenKey(root, winreg.EnumKey(root, index)) as distro:
+                try:
+                    name, _ = winreg.QueryValueEx(distro, "DistributionName")
+                except FileNotFoundError:
+                    continue
+                if isinstance(name, str) and name:
+                    names.append(name)
+    return sorted(names, key=str.casefold)
+
+
+def _wsl_directory_distro(directory, distros):
+    drive, _ = ntpath.splitdrive(directory.replace('/', '\\'))
+    parts = drive.strip('\\').split('\\')
+    if len(parts) == 2 and parts[0].lower() in ('wsl.localhost', 'wsl$'):
+        return next((name for name in distros if name.casefold() == parts[1].casefold()), None)
+    return None
+
+
 def launch(request, ensure_started, state_directory):
     # Tcl objects must be finalized by their creating thread, including cyclic garbage.
     enabled = gc.isenabled()
@@ -73,6 +97,8 @@ def _launch(request, ensure_started, state_directory):
     ensure_started()
     try: saved = request("settings.get", {"scope": "ui"})
     except Exception: saved = {}
+    wsl_firmware_directory = saved.get("wsl_firmware_directory", "")
+    if not isinstance(wsl_firmware_directory, str): wsl_firmware_directory = ""
     root = tk.Tk()
     root.withdraw()
     theme_manager = ThemeManager(root,saved)
@@ -404,6 +430,8 @@ def _launch(request, ensure_started, state_directory):
 
     def event_text(item):
         kind = item["kind"]
+        if item.get("component") == "serial" and item.get("port") and item["port"].upper() != variables["port"].get().upper():
+            return None
         prefix = f"[{item['time'][11:23]}] " if timestamps.get() else ""
         if kind == "rx":
             text = (bytes.hex(base64.b64decode(item["base64"]), " ") + "\n") if hex_display.get() else item["text"]
@@ -474,8 +502,13 @@ def _launch(request, ensure_started, state_directory):
             if failure: failure("后台请求队列已满，请稍候")
 
     def connection_click():
-        if states.get("serial", {}).get("connected"):
-            call("serial.disconnect")
+        serial_state = states.get("serial", {})
+        port = variables["port"].get()
+        connections = serial_state.get("connections")
+        connected = (any(name.upper() == port.upper() for name in connections) if connections is not None
+                     else serial_state.get("connected") and serial_state.get("port") == port)
+        if connected:
+            call("serial.disconnect", {"port": port})
         else:
             try:
                 args = {k: v.get() for k, v in variables.items() if k in ("port", "baudrate", "bytesize", "parity", "stopbits", "encoding", "dtr", "rts")}
@@ -487,7 +520,7 @@ def _launch(request, ensure_started, state_directory):
         nonlocal history_position, history_draft
         if busy: return "break"
         text = send_text.get("1.0", "end-1c")
-        call("serial.send", dict(text=text, hex_mode=False if command_mode.get() else hex_send.get(), newline=variables["newline"].get()))
+        call("serial.send", dict(text=text, hex_mode=False if command_mode.get() else hex_send.get(), newline=variables["newline"].get(), port=variables["port"].get()))
         if command_mode.get():
             if text and (not command_history or command_history[-1] != text):
                 command_history.append(text)
@@ -636,6 +669,9 @@ def _launch(request, ensure_started, state_directory):
         def port_selected(_):
             variable = variables["port" if component == "serial" else "flash_port"]
             variable.set(port_labels.get(variable.get(), variable.get()))
+            if component == "serial":
+                redraw()
+                refresh_states()
         port_box.bind("<<ComboboxSelected>>", port_selected)
         row(parameter_area, 1, "波特率", "baudrate" if selected == "serial" else "flash_baudrate",
             SERIAL_BAUDRATES if selected == "serial" else [9600, 115200, 460800, 921600, 1500000, 2000000]).configure(state="normal")
@@ -695,6 +731,32 @@ def _launch(request, ensure_started, state_directory):
         path = filedialog.askopenfilename(parent=root, filetypes=[("固件", "*.bin")])
         if path: variables["firmware"].set(path)
     button(flash_options, "选择 .bin 文件", choose_firmware, small=True).pack(fill="x", padx=18, pady=8)
+    def choose_wsl_firmware():
+        nonlocal wsl_firmware_directory
+        try:
+            distros = _wsl_distributions()
+            if not distros:
+                raise ValueError("没有找到 WSL 发行版")
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("WSL", f"无法获取 WSL 发行版：{exc}", parent=root)
+            return
+        remembered_distro = _wsl_directory_distro(wsl_firmware_directory, distros)
+        distro = remembered_distro or distros[0]
+        if len(distros) > 1:
+            distro = simpledialog.askstring("选择 WSL 发行版", "请输入发行版名称：\n" + "\n".join(distros), initialvalue=distro, parent=root)
+            if distro is None: return
+            if distro not in distros:
+                messagebox.showerror("WSL", "发行版名称不在列表中。", parent=root)
+                return
+        initialdir = wsl_firmware_directory if remembered_distro == distro else "\\\\wsl.localhost\\" + distro + "\\"
+        path = filedialog.askopenfilename(parent=root, initialdir=initialdir, filetypes=[("固件", "*.bin"), ("全部文件", "*.*")])
+        if path:
+            variables["firmware"].set(path)
+            directory = ntpath.dirname(path.replace('/', '\\'))
+            if _wsl_directory_distro(directory, distros):
+                wsl_firmware_directory = directory
+                background_request("settings.update", {"scope": "ui", "values": {"wsl_firmware_directory": directory}}, failure=lambda error: messagebox.showwarning("WSL", "无法保存上次选择的目录：" + str(error), parent=root))
+    button(flash_options, "从 WSL 选择固件", choose_wsl_firmware, small=True).pack(fill="x", padx=18, pady=(0, 8))
     separator(flash_options)
     label(flash_options, "写入选定地址与固件区间\n不写入 Efuse / OTP\n引擎：本机 bk_loader", muted=True, justify="left").pack(anchor="w", padx=18, pady=(0, 14))
     button(flash_options, "预检固件", lambda: call("beken.inspect", flash_arguments())).pack(fill="x", padx=18, pady=5)
@@ -951,6 +1013,10 @@ def _launch(request, ensure_started, state_directory):
         if netvideo_workspace is not None and netvideo_workspace.winfo_exists() and "netvideo" in states:
             netvideo_workspace.consume_status(states["netvideo"])
         serial_state = states.get("serial", {})
+        connections = serial_state.get("connections")
+        if connections is not None:
+            port = variables["port"].get().upper()
+            serial_state = next((value for name, value in connections.items() if name.upper() == port), {})
         connected = serial_state.get("connected", False)
         connect_button.configure(state="normal" if "serial" in states else "disabled")
         connect_button.configure(text="关闭串口" if connected else "打开串口", bg="#354b48" if connected else "#23576b")
@@ -1093,7 +1159,8 @@ def _launch(request, ensure_started, state_directory):
                 if value["dropped"]: append("显示缓存已轮换，完整记录保存在日志目录。\n", "notice")
                 for item in value["events"]:
                     if plot_workspace is not None and plot_workspace.winfo_exists():
-                        plot_workspace.consume_event(item)
+                        if not item.get("port") or item["port"].upper() == variables["port"].get().upper():
+                            plot_workspace.consume_event(item)
                     if item["kind"] in ("call", "result", "error", "finished"): history.append(item)
                     component = item["component"]
                     if component not in events: continue

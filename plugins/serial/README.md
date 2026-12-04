@@ -1,4 +1,4 @@
-# 串口组件 v1.1
+# 串口组件 v1.3
 
 契约遵循工作台 `COMPONENT-STANDARD.md`。使用原生 serial 视图，Agent 使用 `serial.*` / `serial__*`。
 
@@ -14,3 +14,7 @@ pyserial 接收线程将原始 RX/TX 以 Base64 写入共享 Activity，同时�
 桌面下拉框提供 35 个常见及高速预设（110–12000000，含 96000），支持手动输入。Agent 的 `connect.baudrate` 同样接受整数，不受桌面预设限制；实际支持范围取决于串口硬件和驱动，打开失败会返回错误并释放占用。
 
 Receive display: at most 20 refreshes/sec, bounded batches and a 100,000-character view cache. Repeated NUL bytes are condensed; long lines are split. Overload skips old display entries with a notice. Raw backend events remain unchanged; pause only pauses display.
+
+## 多串口
+
+可以同时连接多个不同端口；每个端口独立配置、计数并释放资源。`serial.status` 返回 `connections`，`send`、`disconnect` 和 `status` 可用 `port` 指定端口。留空沿用默认端口（最先连接的端口；默认端口断开后不会自动切换，须明确指定端口）。桌面端口选择框选择当前操作与显示的端口。串口 RX/TX 事件提供 `port` 字段，`base64` 保持原始数据。

@@ -1,5 +1,7 @@
 # EEDP Nexus
 
+**Embodied Engineering Development Platform — Nexus（具身智能工程开发中枢）**：连接人工智能与物理硬件、支持 AI 参与工程研发的综合开发平台。这里的 Embodied 体现项目的品牌定位，不表示该词在学术上必然等同于具身智能。
+
 首次在另一台电脑使用，请看 [快速上手](docs/GETTING-STARTED.md)：克隆后执行 `install-agent.cmd`，WSL Agent 使用 `install-agent.cmd -Wsl`。脚本自动识别路径，注册 MCP 和 Skill，新开 Agent 会话即可发现工具。
 Agent 入口为根目录 [SKILL.md](SKILL.md)，顶层 AGENTS.md 会引导 Agent 读取它：首次使用发现缺少注册时自动初始化，已接入时跳过安装并使用组件 Skill。
 
@@ -197,3 +199,7 @@ Receive display: at most 20 refreshes/sec, bounded batches and a 100,000-charact
 双路视频发送组件 netvideo：离线预处理MJPEG/H.264，再向板卡TCP 5001/5002分别发送；转码或容器解复用需要显式提供可信FFmpeg路径，符合格式的原始 MJPEG 可直接校验。支持停止、重连、循环与H.264滑动限流，详见[组件说明](plugins/netvideo/README.md)及[协议责任文档](docs/NETVIDEO-PROTOCOL.md)。板卡和手机曾完成短时联调，长期稳定性取决于网络及素材。
 
 视频工作区同时显示本地与远程状态，支持一键播放两路、单路播放和停止、素材预览；高级参数默认收起。可快速切换预生成的 MJPEG 30、40、45、50、55、60 KiB 单帧上限。先选择本组 `*-mjpeg-<档位>k-1024x608-12fps.mjpeg` 文件并填写板卡 IP；原始 MJPEG 档位无需 FFmpeg。按钮只停止并重新准备、启动 MJPEG，H.264 不受操作影响。目标档位文件缺失时不会停止当前播放；切换会从目标文件开头播放，不代表网络能够稳定承载所有档位。界面速率为发送端计数，非板卡接收率。
+
+网络音频组件 `netaudio` 提供电脑与兼容开发板之间的双向 PCM 通话；设备选择、协议和使用限制见 [组件说明](plugins/netaudio/README.md)。
+
+串口组件支持同时连接多个端口：桌面选择端口后分别连接、发送和断开；Agent 在 `serial.send`、`serial.disconnect`、`serial.status` 传入 `port` 指定目标。省略端口时沿用默认连接；多设备操作建议总是明确指定。
